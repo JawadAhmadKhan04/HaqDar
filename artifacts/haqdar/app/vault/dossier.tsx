@@ -14,6 +14,7 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useColors } from "@/hooks/useColors";
 import { useVault } from "@/context/VaultContext";
+import { useHotkeys } from "@/context/HotkeyContext";
 
 const _DOMAIN = process.env.EXPO_PUBLIC_DOMAIN ?? "";
 const BASE_URL = _DOMAIN ? `https://${_DOMAIN}` : "";
@@ -21,6 +22,7 @@ const BASE_URL = _DOMAIN ? `https://${_DOMAIN}` : "";
 export default function DossierScreen() {
   const colors = useColors();
   const { incidents, wipe } = useVault();
+  const { clearAll: clearHotkeys } = useHotkeys();
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [wiping, setWiping] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -89,7 +91,11 @@ export default function DossierScreen() {
 
   const handleWipeConfirm = async () => {
     setWiping(true);
-    try { await wipe(); } finally { router.replace("/pin-setup"); }
+    try {
+      await Promise.all([wipe(), clearHotkeys()]);
+    } finally {
+      router.replace("/pin-setup");
+    }
   };
 
   return (

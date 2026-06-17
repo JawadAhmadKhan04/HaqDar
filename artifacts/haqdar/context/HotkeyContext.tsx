@@ -13,6 +13,7 @@ interface HotkeyContextType {
   getHotkeyForKey: (key: string) => HotkeyMapping | undefined;
   setHotkey: (mapping: HotkeyMapping) => Promise<void>;
   removeHotkey: (key: string) => Promise<void>;
+  clearAll: () => Promise<void>;
   loading: boolean;
 }
 
@@ -113,8 +114,22 @@ export function HotkeyProvider({ children }: { children: React.ReactNode }) {
     [deviceId]
   );
 
+  const clearAll = useCallback(async () => {
+    // Local storage is already cleared by AsyncStorage.clear() in wipeAllData,
+    // but we still need to reset in-memory state and remove from Supabase.
+    setHotkeys([]);
+    if (deviceId) {
+      try {
+        await supabase
+          .from("hotkey_mappings")
+          .delete()
+          .eq("device_id", deviceId);
+      } catch { }
+    }
+  }, [deviceId]);
+
   return (
-    <HotkeyContext.Provider value={{ hotkeys, getHotkeyForKey, setHotkey, removeHotkey, loading }}>
+    <HotkeyContext.Provider value={{ hotkeys, getHotkeyForKey, setHotkey, removeHotkey, clearAll, loading }}>
       {children}
     </HotkeyContext.Provider>
   );
