@@ -292,7 +292,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     borderWidth: 1,
-    borderStyle: "dashed" as const,
     borderRadius: 8,
     paddingVertical: 8,
     paddingHorizontal: 12,

@@ -7,7 +7,7 @@ import {
   Platform,
   ActivityIndicator,
 } from "react-native";
-import { router, usePathname, Slot, Link } from "expo-router";
+import { router, usePathname, Slot } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useColors } from "@/hooks/useColors";
@@ -101,14 +101,13 @@ export default function VaultLayout() {
             </Text>
           </View>
 
-          <Link href="/vault/speed-dial" asChild>
-            <TouchableOpacity
-              style={[styles.lockBtn, { backgroundColor: colors.secondary }]}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Feather name="hash" size={16} color={colors.foreground} />
-            </TouchableOpacity>
-          </Link>
+          <TouchableOpacity
+            onPress={() => router.push("/vault/speed-dial")}
+            style={[styles.lockBtn, { backgroundColor: colors.secondary }]}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Feather name="hash" size={16} color={colors.foreground} />
+          </TouchableOpacity>
 
           <TouchableOpacity
             onPress={lock}
