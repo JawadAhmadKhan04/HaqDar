@@ -23,7 +23,6 @@ export default function DossierScreen() {
   const colors = useColors();
   const { incidents, wipe } = useVault();
   const { clearAll: clearHotkeys } = useHotkeys();
-  const [confirmWipe, setConfirmWipe] = useState(false);
   const [wiping, setWiping] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [document, setDocument] = useState<string | null>(null);
@@ -211,36 +210,22 @@ export default function DossierScreen() {
 
       {/* Panic reset */}
       <View style={styles.actions}>
-        {!confirmWipe ? (
-          <>
-            <TouchableOpacity
-              style={[styles.wipeBtn, { backgroundColor: "#FFF0F0", borderColor: colors.destructive }]}
-              onPress={() => setConfirmWipe(true)}
-              activeOpacity={0.85}
-            >
-              <Feather name="alert-triangle" size={16} color={colors.destructive} />
-              <Text style={[styles.wipeBtnText, { color: colors.destructive }]}>Panic Reset — Wipe All Data</Text>
-            </TouchableOpacity>
-            <Text style={[styles.wipeNote, { color: colors.mutedForeground }]}>Instantly clears all records, PIN and resets the app.</Text>
-          </>
-        ) : (
-          <View style={[styles.wipeConfirmBox, { backgroundColor: "#FFF0F0", borderColor: colors.destructive }]}>
-            <Feather name="alert-triangle" size={18} color={colors.destructive} />
-            <Text style={[styles.wipeConfirmTitle, { color: colors.destructive }]}>Wipe everything permanently?</Text>
-            <Text style={[styles.wipeConfirmSub, { color: colors.destructive + "CC" }]}>
-              All incidents, your PIN, and all data will be deleted. This cannot be undone.
-            </Text>
-            <View style={styles.wipeConfirmBtns}>
-              <TouchableOpacity style={[styles.wipeConfirmCancel, { backgroundColor: colors.secondary }]} onPress={() => setConfirmWipe(false)} disabled={wiping}>
-                <Text style={[styles.wipeConfirmCancelText, { color: colors.foreground }]}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.wipeConfirmGo, { backgroundColor: colors.destructive }]} onPress={handleWipeConfirm} disabled={wiping} activeOpacity={0.85}>
-                {wiping ? <ActivityIndicator size="small" color="#FFF" /> : <Feather name="trash-2" size={14} color="#FFF" />}
-                <Text style={styles.wipeConfirmGoText}>{wiping ? "Wiping…" : "Yes, wipe everything"}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
+        <TouchableOpacity
+          style={[styles.wipeBtn, { backgroundColor: "#FFF0F0", borderColor: colors.destructive, opacity: wiping ? 0.6 : 1 }]}
+          onPress={handleWipeConfirm}
+          disabled={wiping}
+          activeOpacity={0.85}
+        >
+          {wiping ? (
+            <ActivityIndicator size="small" color={colors.destructive} />
+          ) : (
+            <Feather name="alert-triangle" size={16} color={colors.destructive} />
+          )}
+          <Text style={[styles.wipeBtnText, { color: colors.destructive }]}>
+            {wiping ? "Wiping…" : "Panic Reset — Wipe All Data"}
+          </Text>
+        </TouchableOpacity>
+        <Text style={[styles.wipeNote, { color: colors.mutedForeground }]}>Instantly clears all records, PIN and resets the app.</Text>
       </View>
     </ScrollView>
   );
