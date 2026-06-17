@@ -41,7 +41,7 @@ export default function VaultLayout() {
 
   useEffect(() => {
     if (!loading && !isUnlocked) {
-      router.replace(pinIsSet ? "/pin" : "/pin-setup");
+      router.replace("/");
     }
   }, [loading, isUnlocked, pinIsSet]);
 

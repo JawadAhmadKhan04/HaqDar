@@ -93,7 +93,7 @@ export default function DossierScreen() {
     try {
       await Promise.all([wipe(), clearHotkeys()]);
     } finally {
-      router.replace("/pin-setup");
+      router.replace("/");
     }
   };
 
