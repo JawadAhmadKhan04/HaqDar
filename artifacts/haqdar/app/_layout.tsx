@@ -15,6 +15,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider } from "@/context/AuthContext";
+import { HotkeyProvider } from "@/context/HotkeyContext";
 import { VaultProvider } from "@/context/VaultContext";
 
 SplashScreen.preventAutoHideAsync();
@@ -55,9 +56,11 @@ export default function RootLayout() {
           <GestureHandlerRootView style={{ flex: 1 }}>
             <KeyboardProvider>
               <AuthProvider>
-                <VaultProvider>
-                  <RootLayoutNav />
-                </VaultProvider>
+                <HotkeyProvider>
+                  <VaultProvider>
+                    <RootLayoutNav />
+                  </VaultProvider>
+                </HotkeyProvider>
               </AuthProvider>
             </KeyboardProvider>
           </GestureHandlerRootView>

@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
+import { useHotkeys } from "@/context/HotkeyContext";
 
 interface Props {
   onSecretTriggered: () => void;
@@ -57,6 +58,7 @@ const BUTTONS: CalcBtn[][] = [
 
 export default function Calculator({ onSecretTriggered }: Props) {
   const insets = useSafeAreaInsets();
+  const { getHotkeyForKey } = useHotkeys();
   const [display, setDisplay] = useState("0");
   const [prevValue, setPrevValue] = useState<number | null>(null);
   const [operator, setOperator] = useState<string | null>(null);
@@ -112,15 +114,20 @@ export default function Calculator({ onSecretTriggered }: Props) {
           setWaitingForOperand(false);
           setSecretBuffer("");
         } else if (btn.label === "+/-") {
-          // Hidden call button — dials the number currently on screen
-          const digits = display.replace(/[^0-9+]/g, "");
-          if (digits.length > 0) {
+          // If the display is a single digit with a hotkey mapping, dial the mapped number.
+          // Otherwise dial whatever is on screen. Falls back to sign-toggle if display is "0".
+          const raw = display.trim();
+          const isSingleDigit = /^[0-9]$/.test(raw);
+          const hotkey = isSingleDigit ? getHotkeyForKey(raw) : undefined;
+          const target = hotkey ? hotkey.phoneNumber : raw.replace(/[^0-9+]/g, "");
+
+          if (target.length > 0 && target !== "0") {
             if (Platform.OS !== "web") {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             }
-            Linking.openURL(`tel:${digits}`).catch(() => {});
+            Linking.openURL(`tel:${target}`).catch(() => {});
           } else {
-            // Nothing typed yet — toggle sign as normal fallback
+            // Nothing meaningful — fall back to sign toggle
             setDisplay((prev) =>
               prev.startsWith("-") ? prev.slice(1) : "-" + prev
             );
