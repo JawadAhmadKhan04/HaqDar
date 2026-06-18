@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -9,11 +9,19 @@ import {
   Alert,
   Platform,
   Linking,
+  ActivityIndicator,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import {
+  useAudioRecorder,
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setIsAudioActiveAsync,
+} from "expo-audio";
 import { useColors } from "@/hooks/useColors";
 import { useHotkeys } from "@/context/HotkeyContext";
+import { transcribeAudio } from "@/utils/stt";
 
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 
@@ -39,6 +47,11 @@ export default function SpeedDialScreen() {
   const [editingKw, setEditingKw] = useState(false);
   const [kwDraft, setKwDraft] = useState("");
   const [savingKw, setSavingKw] = useState(false);
+
+  // Voice recording for keyword capture
+  const kwRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [kwRecording, setKwRecording] = useState(false);
+  const [kwTranscribing, setKwTranscribing] = useState(false);
 
   const getMapping = (key: string) => hotkeys.find((h) => h.key === key);
 
@@ -94,21 +107,30 @@ export default function SpeedDialScreen() {
       { text: "Remove", style: "destructive", onPress: async () => {
         await removeSosContact();
         await removeSosKeyword();
-        if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+        if ((Platform.OS as string) !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       }},
     ]);
   };
 
   const openKwEdit = () => { setKwDraft(sosKeyword ?? ""); setEditingKw(true); setEditingSos(false); setEditing(null); };
-  const cancelKwEdit = () => { setEditingKw(false); setKwDraft(""); };
+  const cancelKwEdit = useCallback(async () => {
+    if (kwRecording) {
+      try { await kwRecorder.stop(); } catch {}
+      setKwRecording(false);
+    }
+    setEditingKw(false);
+    setKwDraft("");
+  }, [kwRecording, kwRecorder]);
+
   const saveKw = async () => {
     const cleaned = kwDraft.trim();
-    if (!cleaned) { Alert.alert("Word required", "Enter a trigger word or phrase."); return; }
+    if (!cleaned) { Alert.alert("Word required", "Enter or record a trigger word or phrase."); return; }
     setSavingKw(true);
     try {
       await setSosKeyword(cleaned);
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      cancelKwEdit();
+      setEditingKw(false);
+      setKwDraft("");
     } finally { setSavingKw(false); }
   };
   const handleRemoveKw = () => {
@@ -120,6 +142,42 @@ export default function SpeedDialScreen() {
       }},
     ]);
   };
+
+  // ── Keyword voice recording ────────────────────────────────────────────────
+  const startKwRecording = useCallback(async () => {
+    if (Platform.OS === "web") return;
+    try {
+      const { granted } = await requestRecordingPermissionsAsync();
+      if (!granted) { Alert.alert("Permission needed", "Allow microphone access to record your trigger word."); return; }
+      await setIsAudioActiveAsync(true);
+      await kwRecorder.prepareToRecordAsync();
+      kwRecorder.record();
+      setKwRecording(true);
+      if ((Platform.OS as string) !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    } catch {
+      Alert.alert("Recording failed", "Could not start recording.");
+    }
+  }, [kwRecorder]);
+
+  const stopKwRecording = useCallback(async () => {
+    if (!kwRecording) return;
+    setKwRecording(false);
+    setKwTranscribing(true);
+    try {
+      await kwRecorder.stop();
+      const uri = kwRecorder.uri;
+      if (uri) {
+        const transcript = await transcribeAudio(uri);
+        // Use full transcript as the keyword (user can trim)
+        setKwDraft(transcript.trim());
+        if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      }
+    } catch {
+      Alert.alert("Could not transcribe", "Try speaking clearly and try again, or type the word manually.");
+    } finally {
+      setKwTranscribing(false);
+    }
+  }, [kwRecording, kwRecorder]);
 
   const testCall = (phoneNumber: string) => Linking.openURL(`tel:${phoneNumber}`).catch(() => {});
 
@@ -225,27 +283,63 @@ export default function SpeedDialScreen() {
             ) : (
               <View style={[styles.editForm, { paddingTop: 8 }]}>
                 <Text style={[styles.kwHint, { color: colors.mutedForeground }]}>
-                  When this word or phrase is heard by the calculator screen, an SOS message is sent automatically.
+                  Type a word, or tap the mic to record it — the calculator will listen for it and send your SOS automatically.
                 </Text>
-                <View style={[styles.inputWrap, { backgroundColor: colors.background, borderColor: "#FF3B30" }]}>
-                  <Feather name="mic" size={14} color="#FF3B30" style={styles.inputIcon} />
-                  <TextInput
-                    style={[styles.input, { color: colors.foreground }]}
-                    placeholder="Trigger word (e.g. help, hamdard)"
-                    placeholderTextColor={colors.mutedForeground}
-                    value={kwDraft}
-                    onChangeText={setKwDraft}
-                    autoFocus
-                    autoCapitalize="none"
-                    returnKeyType="done"
-                    onSubmitEditing={saveKw}
-                  />
+
+                {/* Input + mic button */}
+                <View style={styles.kwInputRow}>
+                  <View style={[styles.inputWrap, styles.kwInputFlex, { backgroundColor: colors.background, borderColor: kwRecording ? "#FF3B30" : "#FF3B3080" }]}>
+                    <Feather name="mic" size={14} color="#FF3B30" style={styles.inputIcon} />
+                    <TextInput
+                      style={[styles.input, { color: colors.foreground }]}
+                      placeholder={kwRecording ? "Listening…" : "Trigger word (e.g. help, hamdard)"}
+                      placeholderTextColor={kwRecording ? "#FF3B30" : colors.mutedForeground}
+                      value={kwDraft}
+                      onChangeText={setKwDraft}
+                      autoCapitalize="none"
+                      returnKeyType="done"
+                      onSubmitEditing={saveKw}
+                      editable={!kwRecording && !kwTranscribing}
+                    />
+                    {kwTranscribing && <ActivityIndicator size="small" color="#FF3B30" style={{ marginRight: 4 }} />}
+                  </View>
+
+                  {/* Record / stop button */}
+                  {Platform.OS !== "web" && (
+                    <TouchableOpacity
+                      style={[
+                        styles.recordBtn,
+                        { backgroundColor: kwRecording ? "#FF3B30" : "#FF3B3020" },
+                      ]}
+                      onPress={kwRecording ? stopKwRecording : startKwRecording}
+                      disabled={kwTranscribing}
+                      activeOpacity={0.75}
+                    >
+                      <Feather
+                        name={kwRecording ? "square" : "mic"}
+                        size={18}
+                        color={kwRecording ? "#fff" : "#FF3B30"}
+                      />
+                    </TouchableOpacity>
+                  )}
                 </View>
+
+                {kwRecording && (
+                  <Text style={[styles.recordingHint, { color: "#FF3B30" }]}>
+                    Recording… tap the red button to stop
+                  </Text>
+                )}
+
                 <View style={styles.editActions}>
                   <TouchableOpacity style={[styles.editBtn, { backgroundColor: colors.muted }]} onPress={cancelKwEdit} activeOpacity={0.7}>
                     <Text style={[styles.editBtnText, { color: colors.foreground }]}>Cancel</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[styles.editBtn, { backgroundColor: "#FF3B30", opacity: savingKw ? 0.6 : 1 }]} onPress={saveKw} disabled={savingKw} activeOpacity={0.7}>
+                  <TouchableOpacity
+                    style={[styles.editBtn, { backgroundColor: "#FF3B30", opacity: (savingKw || kwRecording || kwTranscribing) ? 0.5 : 1 }]}
+                    onPress={saveKw}
+                    disabled={savingKw || kwRecording || kwTranscribing}
+                    activeOpacity={0.7}
+                  >
                     <Text style={[styles.editBtnText, { color: "#fff" }]}>{savingKw ? "Saving…" : "Save"}</Text>
                   </TouchableOpacity>
                 </View>
@@ -361,6 +455,16 @@ const styles = StyleSheet.create({
   sosActions: { flexDirection: "row", gap: 6 },
   divider: { height: 1, marginVertical: 2 },
   kwHint: { fontSize: 12, lineHeight: 17, marginBottom: 4 },
+  kwInputRow: { flexDirection: "row", gap: 8, alignItems: "center" },
+  kwInputFlex: { flex: 1 },
+  recordBtn: {
+    width: 46,
+    height: 42,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  recordingHint: { fontSize: 12, textAlign: "center", marginTop: -4 },
 
   infoBox: { flexDirection: "row", gap: 8, padding: 12, borderRadius: 10, backgroundColor: "rgba(120,120,128,0.12)", marginBottom: 4, alignItems: "flex-start" },
   infoText: { flex: 1, fontSize: 13, lineHeight: 19 },
