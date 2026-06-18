@@ -5,15 +5,13 @@ import {
   TouchableOpacity,
   StyleSheet,
   Platform,
+  Vibration,
   Linking,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { useHotkeys } from "@/context/HotkeyContext";
-
-const DOMAIN = process.env.EXPO_PUBLIC_DOMAIN ?? "";
-const API_BASE = DOMAIN ? `https://${DOMAIN}/api` : "/api";
 
 interface Props {
   onSecretTriggered: () => void;
@@ -104,16 +102,11 @@ export default function Calculator({ onSecretTriggered }: Props) {
       // location unavailable — send without it
     }
 
-    const message = `I need help!${locationText}`;
-    try {
-      await fetch(`${API_BASE}/sos/send`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: number, message }),
-      });
-    } catch {
-      // fail silently — this is a discreet emergency feature
-    }
+    const body = encodeURIComponent(`I need help!${locationText}`);
+    const smsUrl = Platform.OS === "ios"
+      ? `sms:${number}&body=${body}`
+      : `sms:${number}?body=${body}`;
+    Linking.openURL(smsUrl).catch(() => {});
   }, []);
 
   const handlePress = useCallback(
