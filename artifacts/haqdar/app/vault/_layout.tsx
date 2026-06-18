@@ -40,10 +40,10 @@ export default function VaultLayout() {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!loading && !isUnlocked) {
+    if (!loading && !isUnlocked && pathname.startsWith("/vault")) {
       router.replace("/");
     }
-  }, [loading, isUnlocked, pinIsSet]);
+  }, [loading, isUnlocked, pathname]);
 
   if (!loading && !isUnlocked) return null;
 
