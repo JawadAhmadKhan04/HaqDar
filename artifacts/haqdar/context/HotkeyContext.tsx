@@ -5,6 +5,7 @@ import {
   saveHotkey,
   deleteHotkey,
 } from "@/utils/hotkeyStorage";
+import { getSosNumber, saveSosNumber, deleteSosNumber } from "@/utils/sosStorage";
 import { useAuth } from "./AuthContext";
 import { supabase } from "@/utils/supabase";
 
@@ -15,6 +16,9 @@ interface HotkeyContextType {
   removeHotkey: (key: string) => Promise<void>;
   clearAll: () => Promise<void>;
   loading: boolean;
+  sosNumber: string | null;
+  setSosContact: (number: string) => Promise<void>;
+  removeSosContact: () => Promise<void>;
 }
 
 const HotkeyContext = createContext<HotkeyContextType | null>(null);
@@ -67,10 +71,12 @@ export function HotkeyProvider({ children }: { children: React.ReactNode }) {
   const { deviceId } = useAuth();
   const [hotkeys, setHotkeys] = useState<HotkeyMapping[]>([]);
   const [loading, setLoading] = useState(true);
+  const [sosNumber, setSosNumber] = useState<string | null>(null);
 
   useEffect(() => {
-    getHotkeys().then((data) => {
+    Promise.all([getHotkeys(), getSosNumber()]).then(([data, sos]) => {
       setHotkeys(data);
+      setSosNumber(sos);
       setLoading(false);
     });
   }, []);
@@ -118,6 +124,7 @@ export function HotkeyProvider({ children }: { children: React.ReactNode }) {
     // Local storage is already cleared by AsyncStorage.clear() in wipeAllData,
     // but we still need to reset in-memory state and remove from Supabase.
     setHotkeys([]);
+    setSosNumber(null);
     if (deviceId) {
       try {
         await supabase
@@ -128,8 +135,19 @@ export function HotkeyProvider({ children }: { children: React.ReactNode }) {
     }
   }, [deviceId]);
 
+  const setSosContact = useCallback(async (number: string) => {
+    const cleaned = number.trim();
+    await saveSosNumber(cleaned);
+    setSosNumber(cleaned);
+  }, []);
+
+  const removeSosContact = useCallback(async () => {
+    await deleteSosNumber();
+    setSosNumber(null);
+  }, []);
+
   return (
-    <HotkeyContext.Provider value={{ hotkeys, getHotkeyForKey, setHotkey, removeHotkey, clearAll, loading }}>
+    <HotkeyContext.Provider value={{ hotkeys, getHotkeyForKey, setHotkey, removeHotkey, clearAll, loading, sosNumber, setSosContact, removeSosContact }}>
       {children}
     </HotkeyContext.Provider>
   );

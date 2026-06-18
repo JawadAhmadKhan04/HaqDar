@@ -19,11 +19,16 @@ const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 
 export default function SpeedDialScreen() {
   const colors = useColors();
-  const { hotkeys, setHotkey, removeHotkey } = useHotkeys();
+  const { hotkeys, setHotkey, removeHotkey, sosNumber, setSosContact, removeSosContact } = useHotkeys();
   const [editing, setEditing] = useState<string | null>(null);
   const [draftNumber, setDraftNumber] = useState("");
   const [draftLabel, setDraftLabel] = useState("");
   const [saving, setSaving] = useState(false);
+
+  // SOS section state
+  const [editingSos, setEditingSos] = useState(false);
+  const [sosDraft, setSosDraft] = useState("");
+  const [savingSos, setSavingSos] = useState(false);
 
   const getMapping = (key: string) => hotkeys.find((h) => h.key === key);
 
@@ -32,6 +37,7 @@ export default function SpeedDialScreen() {
     setDraftNumber(existing?.phoneNumber ?? "");
     setDraftLabel(existing?.label ?? "");
     setEditing(key);
+    setEditingSos(false);
     if (Platform.OS !== "web") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
@@ -82,6 +88,55 @@ export default function SpeedDialScreen() {
     );
   };
 
+  const openSosEdit = () => {
+    setSosDraft(sosNumber ?? "");
+    setEditingSos(true);
+    setEditing(null);
+  };
+
+  const cancelSosEdit = () => {
+    setEditingSos(false);
+    setSosDraft("");
+  };
+
+  const saveSos = async () => {
+    const cleaned = sosDraft.replace(/\s/g, "");
+    if (!cleaned) {
+      Alert.alert("Number required", "Enter a phone number for your SOS contact.");
+      return;
+    }
+    setSavingSos(true);
+    try {
+      await setSosContact(cleaned);
+      if (Platform.OS !== "web") {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      }
+      cancelSosEdit();
+    } finally {
+      setSavingSos(false);
+    }
+  };
+
+  const handleRemoveSos = () => {
+    Alert.alert(
+      "Remove SOS contact",
+      "Double-pressing % on the calculator will no longer send a help message.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Remove",
+          style: "destructive",
+          onPress: async () => {
+            await removeSosContact();
+            if (Platform.OS !== "web") {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const testCall = (phoneNumber: string) => {
     Linking.openURL(`tel:${phoneNumber}`).catch(() => {});
   };
@@ -92,6 +147,98 @@ export default function SpeedDialScreen() {
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
+      {/* SOS Contact */}
+      <View style={[styles.sosCard, { backgroundColor: "#FFF0F0", borderColor: "#FF3B30" }]}>
+        <View style={styles.sosHeader}>
+          <View style={[styles.sosBadge, { backgroundColor: "#FF3B30" }]}>
+            <Feather name="alert-triangle" size={16} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.sosTitle, { color: "#FF3B30" }]}>SOS Contact</Text>
+            <Text style={[styles.sosSub, { color: colors.mutedForeground }]}>
+              Double-press <Text style={{ fontWeight: "700" as const }}>%</Text> on the calculator to send an emergency message with your location.
+            </Text>
+          </View>
+        </View>
+
+        {!editingSos ? (
+          sosNumber ? (
+            <View style={styles.sosSet}>
+              <Text style={[styles.sosPhone, { color: colors.foreground }]}>{sosNumber}</Text>
+              <View style={styles.sosActions}>
+                <TouchableOpacity
+                  style={[styles.actionBtn, { backgroundColor: "#FF3B3020" }]}
+                  onPress={() => testCall(sosNumber)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Feather name="phone" size={14} color="#FF3B30" />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionBtn, { backgroundColor: colors.muted }]}
+                  onPress={openSosEdit}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Feather name="edit-2" size={14} color={colors.foreground} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionBtn, { backgroundColor: "#FF3B3020" }]}
+                  onPress={handleRemoveSos}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Feather name="trash-2" size={14} color="#FF3B30" />
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={[styles.assignBtn, { borderColor: "#FF3B3060" }]}
+              onPress={openSosEdit}
+              activeOpacity={0.7}
+            >
+              <Feather name="plus" size={14} color="#FF3B30" />
+              <Text style={[styles.assignText, { color: "#FF3B30" }]}>Add SOS number</Text>
+            </TouchableOpacity>
+          )
+        ) : (
+          <View style={styles.editForm}>
+            <View style={[styles.inputWrap, { backgroundColor: colors.background, borderColor: "#FF3B30" }]}>
+              <Feather name="phone" size={14} color="#FF3B30" style={styles.inputIcon} />
+              <TextInput
+                style={[styles.input, { color: colors.foreground }]}
+                placeholder="Phone number (e.g. 03001234567)"
+                placeholderTextColor={colors.mutedForeground}
+                value={sosDraft}
+                onChangeText={setSosDraft}
+                keyboardType="phone-pad"
+                autoFocus
+                returnKeyType="done"
+                onSubmitEditing={saveSos}
+              />
+            </View>
+            <View style={styles.editActions}>
+              <TouchableOpacity
+                style={[styles.editBtn, { backgroundColor: colors.muted }]}
+                onPress={cancelSosEdit}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.editBtnText, { color: colors.foreground }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.editBtn, { backgroundColor: "#FF3B30", opacity: savingSos ? 0.6 : 1 }]}
+                onPress={saveSos}
+                disabled={savingSos}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.editBtnText, { color: "#fff" }]}>
+                  {savingSos ? "Saving…" : "Save"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </View>
+
+      {/* Speed-dial hotkeys */}
       <View style={styles.infoBox}>
         <Feather name="info" size={14} color={colors.mutedForeground} />
         <Text style={[styles.infoText, { color: colors.mutedForeground }]}>
@@ -237,6 +384,49 @@ export default function SpeedDialScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 16, gap: 10, paddingBottom: 40 },
+
+  // SOS card
+  sosCard: {
+    borderRadius: 12,
+    borderWidth: 1.5,
+    padding: 14,
+    gap: 12,
+    marginBottom: 4,
+  },
+  sosHeader: {
+    flexDirection: "row",
+    gap: 12,
+    alignItems: "flex-start",
+  },
+  sosBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sosTitle: {
+    fontSize: 15,
+    fontWeight: "700" as const,
+    marginBottom: 2,
+  },
+  sosSub: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  sosSet: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  sosPhone: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "600" as const,
+  },
+  sosActions: { flexDirection: "row", gap: 6 },
+
+  // Info box
   infoBox: {
     flexDirection: "row",
     gap: 8,
@@ -247,6 +437,8 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
   },
   infoText: { flex: 1, fontSize: 13, lineHeight: 19 },
+
+  // Digit cards
   card: {
     borderRadius: 12,
     borderWidth: 1,

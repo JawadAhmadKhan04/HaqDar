@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
+import * as Location from "expo-location";
 import { useHotkeys } from "@/context/HotkeyContext";
 
 interface Props {
@@ -58,12 +59,13 @@ const BUTTONS: CalcBtn[][] = [
 
 export default function Calculator({ onSecretTriggered }: Props) {
   const insets = useSafeAreaInsets();
-  const { getHotkeyForKey } = useHotkeys();
+  const { getHotkeyForKey, sosNumber } = useHotkeys();
   const [display, setDisplay] = useState("0");
   const [prevValue, setPrevValue] = useState<number | null>(null);
   const [operator, setOperator] = useState<string | null>(null);
   const [waitingForOperand, setWaitingForOperand] = useState(false);
   const [secretBuffer, setSecretBuffer] = useState("");
+  const lastPercentRef = useRef<number>(0);
 
   const checkSecret = useCallback(
     (newBuffer: string) => {
@@ -82,6 +84,30 @@ export default function Calculator({ onSecretTriggered }: Props) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   };
+
+  const sendSosMessage = useCallback(async (number: string) => {
+    if (Platform.OS !== "web") {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+    }
+
+    let locationText = "";
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status === "granted") {
+        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        const { latitude, longitude } = loc.coords;
+        locationText = ` My location: https://maps.google.com/?q=${latitude},${longitude}`;
+      }
+    } catch {
+      // location unavailable — send without it
+    }
+
+    const body = encodeURIComponent(`I need help!${locationText}`);
+    const smsUrl = Platform.OS === "ios"
+      ? `sms:${number}&body=${body}`
+      : `sms:${number}?body=${body}`;
+    Linking.openURL(smsUrl).catch(() => {});
+  }, []);
 
   const handlePress = useCallback(
     (btn: CalcBtn) => {
@@ -113,9 +139,8 @@ export default function Calculator({ onSecretTriggered }: Props) {
           setOperator(null);
           setWaitingForOperand(false);
           setSecretBuffer("");
+          lastPercentRef.current = 0;
         } else if (btn.label === "+/-") {
-          // If the display is a single digit with a hotkey mapping, dial the mapped number.
-          // Otherwise dial whatever is on screen. Falls back to sign-toggle if display is "0".
           const raw = display.trim();
           const isSingleDigit = /^[0-9]$/.test(raw);
           const hotkey = isSingleDigit ? getHotkeyForKey(raw) : undefined;
@@ -127,13 +152,25 @@ export default function Calculator({ onSecretTriggered }: Props) {
             }
             Linking.openURL(`tel:${target}`).catch(() => {});
           } else {
-            // Nothing meaningful — fall back to sign toggle
             setDisplay((prev) =>
               prev.startsWith("-") ? prev.slice(1) : "-" + prev
             );
           }
         } else if (btn.label === "%") {
-          setDisplay((prev) => String(parseFloat(prev) / 100));
+          const now = Date.now();
+          const timeSinceLast = now - lastPercentRef.current;
+
+          if (timeSinceLast < 800) {
+            // Double-tap % — send SOS if configured
+            lastPercentRef.current = 0;
+            if (sosNumber) {
+              void sendSosMessage(sosNumber);
+            }
+            // Don't modify display on SOS trigger
+          } else {
+            lastPercentRef.current = now;
+            setDisplay((prev) => String(parseFloat(prev) / 100));
+          }
         }
         return;
       }
@@ -141,6 +178,7 @@ export default function Calculator({ onSecretTriggered }: Props) {
       if (btn.type === "operator") {
         const nb = secretBuffer + btn.label;
         setSecretBuffer(nb);
+        lastPercentRef.current = 0;
         const current = parseFloat(display);
         if (prevValue !== null && operator && !waitingForOperand) {
           const result = calculate(prevValue, current, operator);
@@ -158,6 +196,7 @@ export default function Calculator({ onSecretTriggered }: Props) {
         const nb = secretBuffer + "=";
         const triggered = checkSecret(nb);
         if (!triggered) setSecretBuffer(nb);
+        lastPercentRef.current = 0;
 
         const current = parseFloat(display);
         if (prevValue !== null && operator) {
@@ -169,7 +208,7 @@ export default function Calculator({ onSecretTriggered }: Props) {
         }
       }
     },
-    [display, prevValue, operator, waitingForOperand, secretBuffer, checkSecret]
+    [display, prevValue, operator, waitingForOperand, secretBuffer, checkSecret, getHotkeyForKey, sosNumber, sendSosMessage]
   );
 
   const calculate = (a: number, b: number, op: string): number => {
