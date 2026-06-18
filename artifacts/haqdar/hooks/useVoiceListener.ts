@@ -73,8 +73,14 @@ export function useVoiceListener({
     let cancelled = false;
 
     (async () => {
-      const { granted } = await requestRecordingPermissionsAsync();
-      if (!granted || cancelled) return;
+      // requestRecordingPermissionsAsync can throw on some platforms/versions
+      try {
+        const result = await requestRecordingPermissionsAsync();
+        if (result && result.granted === false) return;
+      } catch {
+        // permissions API unavailable — proceed and let the recorder handle denial
+      }
+      if (cancelled) return;
 
       if (Platform.OS !== "web") {
         try { await setIsAudioActiveAsync(true); } catch {}
