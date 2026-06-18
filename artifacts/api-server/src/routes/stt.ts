@@ -4,8 +4,10 @@ import express from "express";
 const router: IRouter = Router();
 
 const DEEPGRAM_API_KEY = process.env.DEEPGRAM_API_KEY ?? "";
-const DEEPGRAM_STT_URL =
+const DEEPGRAM_STT_URL_UR =
   "https://api.deepgram.com/v1/listen?model=nova-3&language=ur&punctuate=true&smart_format=true";
+const DEEPGRAM_STT_URL_MULTI =
+  "https://api.deepgram.com/v1/listen?model=nova-3&detect_language=true&punctuate=true&smart_format=true";
 
 router.post(
   "/stt",
@@ -26,9 +28,12 @@ router.post(
     const contentType =
       (req.headers["content-type"] as string | undefined) ?? "audio/m4a";
 
+    const detectLanguage = req.query["detect_language"] === "1";
+    const sttUrl = detectLanguage ? DEEPGRAM_STT_URL_MULTI : DEEPGRAM_STT_URL_UR;
+
     let upstream: Response;
     try {
-      upstream = await fetch(DEEPGRAM_STT_URL, {
+      upstream = await fetch(sttUrl, {
         method: "POST",
         headers: {
           Authorization: `Token ${DEEPGRAM_API_KEY}`,

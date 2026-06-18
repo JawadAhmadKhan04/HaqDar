@@ -49,7 +49,8 @@ export function useVoiceListener({
         await recorder.stop();
         const uri = recorder.uri;
         if (uri && keywordRef.current && activeRef.current) {
-          const transcript = await transcribeAudio(uri).catch(() => "");
+          // Use detect_language=true so any spoken language matches typed/recorded keywords
+          const transcript = await transcribeAudio(uri, { detectLanguage: true }).catch(() => "");
           if (transcript && containsKeyword(transcript, keywordRef.current)) {
             onTriggeredRef.current();
             // Brief pause after trigger to avoid re-firing immediately
@@ -64,7 +65,7 @@ export function useVoiceListener({
   }, [recorder]);
 
   useEffect(() => {
-    if (!enabled || !keyword || Platform.OS === "web") {
+    if (!enabled || !keyword) {
       activeRef.current = false;
       return;
     }
@@ -75,9 +76,9 @@ export function useVoiceListener({
       const { granted } = await requestRecordingPermissionsAsync();
       if (!granted || cancelled) return;
 
-      try {
-        await setIsAudioActiveAsync(true);
-      } catch {}
+      if (Platform.OS !== "web") {
+        try { await setIsAudioActiveAsync(true); } catch {}
+      }
 
       if (cancelled) return;
       activeRef.current = true;
@@ -90,5 +91,5 @@ export function useVoiceListener({
     };
   }, [enabled, keyword, runLoop]);
 
-  return { isListening: enabled && !!keyword && Platform.OS !== "web" };
+  return { isListening: enabled && !!keyword };
 }
