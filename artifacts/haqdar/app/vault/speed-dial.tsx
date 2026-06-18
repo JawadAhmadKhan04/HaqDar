@@ -285,46 +285,45 @@ export default function SpeedDialScreen() {
                   Type a word, or tap the mic to record it — the calculator will listen for it and send your SOS automatically.
                 </Text>
 
-                {/* Input + mic button */}
-                <View style={styles.kwInputRow}>
-                  <View style={[styles.inputWrap, styles.kwInputFlex, { backgroundColor: colors.background, borderColor: kwRecording ? "#FF3B30" : "#FF3B3080" }]}>
-                    <Feather name="mic" size={14} color="#FF3B30" style={styles.inputIcon} />
-                    <TextInput
-                      style={[styles.input, { color: colors.foreground }]}
-                      placeholder={kwRecording ? "Listening…" : "Trigger word (e.g. help, hamdard)"}
-                      placeholderTextColor={kwRecording ? "#FF3B30" : colors.mutedForeground}
-                      value={kwDraft}
-                      onChangeText={setKwDraft}
-                      autoCapitalize="none"
-                      returnKeyType="done"
-                      onSubmitEditing={saveKw}
-                      editable={!kwRecording && !kwTranscribing}
-                    />
-                    {kwTranscribing && <ActivityIndicator size="small" color="#FF3B30" style={{ marginRight: 4 }} />}
-                  </View>
-
-                  {/* Record / stop button */}
+                {/* While recording: full-width stop button */}
+                {kwRecording ? (
                   <TouchableOpacity
-                    style={[
-                      styles.recordBtn,
-                      { backgroundColor: kwRecording ? "#FF3B30" : "#FF3B3020" },
-                    ]}
-                    onPress={kwRecording ? stopKwRecording : startKwRecording}
-                    disabled={kwTranscribing}
-                    activeOpacity={0.75}
+                    style={styles.stopRecordBtn}
+                    onPress={stopKwRecording}
+                    activeOpacity={0.8}
                   >
-                    <Feather
-                      name={kwRecording ? "square" : "mic"}
-                      size={18}
-                      color={kwRecording ? "#fff" : "#FF3B30"}
-                    />
+                    <Feather name="square" size={20} color="#fff" />
+                    <Text style={styles.stopRecordText}>Tap to stop recording</Text>
                   </TouchableOpacity>
-                </View>
-
-                {kwRecording && (
-                  <Text style={[styles.recordingHint, { color: "#FF3B30" }]}>
-                    Recording… tap the red button to stop
-                  </Text>
+                ) : kwTranscribing ? (
+                  <View style={styles.transcribingRow}>
+                    <ActivityIndicator size="small" color="#FF3B30" />
+                    <Text style={[styles.recordingHint, { color: "#FF3B30", marginTop: 0 }]}>Transcribing…</Text>
+                  </View>
+                ) : (
+                  /* Input + mic button when not recording */
+                  <View style={styles.kwInputRow}>
+                    <View style={[styles.inputWrap, styles.kwInputFlex, { backgroundColor: colors.background, borderColor: "#FF3B3080" }]}>
+                      <Feather name="mic" size={14} color="#FF3B30" style={styles.inputIcon} />
+                      <TextInput
+                        style={[styles.input, { color: colors.foreground }]}
+                        placeholder="Trigger word (e.g. help, hamdard)"
+                        placeholderTextColor={colors.mutedForeground}
+                        value={kwDraft}
+                        onChangeText={setKwDraft}
+                        autoCapitalize="none"
+                        returnKeyType="done"
+                        onSubmitEditing={saveKw}
+                      />
+                    </View>
+                    <TouchableOpacity
+                      style={[styles.recordBtn, { backgroundColor: "#FF3B3020" }]}
+                      onPress={startKwRecording}
+                      activeOpacity={0.75}
+                    >
+                      <Feather name="mic" size={18} color="#FF3B30" />
+                    </TouchableOpacity>
+                  </View>
                 )}
 
                 <View style={styles.editActions}>
@@ -460,6 +459,27 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
+  },
+  stopRecordBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    backgroundColor: "#FF3B30",
+    borderRadius: 10,
+    paddingVertical: 14,
+  },
+  stopRecordText: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "600" as const,
+  },
+  transcribingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
   },
   recordingHint: { fontSize: 12, textAlign: "center", marginTop: -4 },
 
