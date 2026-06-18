@@ -145,11 +145,10 @@ export default function SpeedDialScreen() {
 
   // ── Keyword voice recording ────────────────────────────────────────────────
   const startKwRecording = useCallback(async () => {
-    if (Platform.OS === "web") return;
     try {
       const { granted } = await requestRecordingPermissionsAsync();
       if (!granted) { Alert.alert("Permission needed", "Allow microphone access to record your trigger word."); return; }
-      await setIsAudioActiveAsync(true);
+      if (Platform.OS !== "web") await setIsAudioActiveAsync(true);
       await kwRecorder.prepareToRecordAsync();
       kwRecorder.record();
       setKwRecording(true);
@@ -305,23 +304,21 @@ export default function SpeedDialScreen() {
                   </View>
 
                   {/* Record / stop button */}
-                  {Platform.OS !== "web" && (
-                    <TouchableOpacity
-                      style={[
-                        styles.recordBtn,
-                        { backgroundColor: kwRecording ? "#FF3B30" : "#FF3B3020" },
-                      ]}
-                      onPress={kwRecording ? stopKwRecording : startKwRecording}
-                      disabled={kwTranscribing}
-                      activeOpacity={0.75}
-                    >
-                      <Feather
-                        name={kwRecording ? "square" : "mic"}
-                        size={18}
-                        color={kwRecording ? "#fff" : "#FF3B30"}
-                      />
-                    </TouchableOpacity>
-                  )}
+                  <TouchableOpacity
+                    style={[
+                      styles.recordBtn,
+                      { backgroundColor: kwRecording ? "#FF3B30" : "#FF3B3020" },
+                    ]}
+                    onPress={kwRecording ? stopKwRecording : startKwRecording}
+                    disabled={kwTranscribing}
+                    activeOpacity={0.75}
+                  >
+                    <Feather
+                      name={kwRecording ? "square" : "mic"}
+                      size={18}
+                      color={kwRecording ? "#fff" : "#FF3B30"}
+                    />
+                  </TouchableOpacity>
                 </View>
 
                 {kwRecording && (
