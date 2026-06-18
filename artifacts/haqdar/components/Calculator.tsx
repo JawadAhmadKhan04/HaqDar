@@ -6,14 +6,11 @@ import {
   StyleSheet,
   Platform,
   Linking,
-  Animated,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { useHotkeys } from "@/context/HotkeyContext";
-import { useVoiceListener } from "@/hooks/useVoiceListener";
 
 interface Props {
   onSecretTriggered: () => void;
@@ -61,34 +58,13 @@ const BUTTONS: CalcBtn[][] = [
 
 export default function Calculator({ onSecretTriggered }: Props) {
   const insets = useSafeAreaInsets();
-  const { getHotkeyForKey, sosNumber, sosKeyword } = useHotkeys();
+  const { getHotkeyForKey, sosNumber } = useHotkeys();
   const [display, setDisplay] = useState("0");
   const [prevValue, setPrevValue] = useState<number | null>(null);
   const [operator, setOperator] = useState<string | null>(null);
   const [waitingForOperand, setWaitingForOperand] = useState(false);
   const [secretBuffer, setSecretBuffer] = useState("");
   const lastPercentRef = useRef<number>(0);
-  const [isFocused, setIsFocused] = useState(false);
-
-  // Pulsing animation for mic indicator
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  React.useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 0.3, duration: 900, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 1, duration: 900, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulseAnim]);
-
-  useFocusEffect(
-    useCallback(() => {
-      setIsFocused(true);
-      return () => setIsFocused(false);
-    }, [])
-  );
 
   const sendSosMessage = useCallback(async (number: string) => {
     if (Platform.OS !== "web") {
@@ -109,14 +85,6 @@ export default function Calculator({ onSecretTriggered }: Props) {
       : `sms:${number}?body=${body}`;
     Linking.openURL(smsUrl).catch(() => {});
   }, []);
-
-  const { isListening } = useVoiceListener({
-    keyword: sosKeyword,
-    onTriggered: useCallback(() => {
-      if (sosNumber) void sendSosMessage(sosNumber);
-    }, [sosNumber, sendSosMessage]),
-    enabled: isFocused && !!sosNumber && !!sosKeyword,
-  });
 
   const checkSecret = useCallback(
     (newBuffer: string) => {
@@ -260,14 +228,6 @@ export default function Calculator({ onSecretTriggered }: Props) {
         },
       ]}
     >
-      {/* Subtle mic indicator — only visible when voice listener is active */}
-      {isListening && (
-        <Animated.View
-          style={[styles.micDot, { opacity: pulseAnim }]}
-          pointerEvents="none"
-        />
-      )}
-
       <View style={styles.display}>
         <Text style={[styles.displayText, { fontSize }]} numberOfLines={1} adjustsFontSizeToFit>
           {formatDisplay(display)}
@@ -317,15 +277,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#1C1C1E",
     justifyContent: "flex-end",
     paddingHorizontal: 16,
-  },
-  micDot: {
-    position: "absolute",
-    top: 16,
-    left: 16,
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: "#FF453A",
   },
   display: {
     paddingHorizontal: 8,
