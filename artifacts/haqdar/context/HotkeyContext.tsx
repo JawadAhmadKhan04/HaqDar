@@ -5,7 +5,7 @@ import {
   saveHotkey,
   deleteHotkey,
 } from "@/utils/hotkeyStorage";
-import { getSosNumber, saveSosNumber, deleteSosNumber } from "@/utils/sosStorage";
+import { getSosNumber, saveSosNumber, deleteSosNumber, getSosKeyword, saveSosKeyword, deleteSosKeyword } from "@/utils/sosStorage";
 import { useAuth } from "./AuthContext";
 import { supabase } from "@/utils/supabase";
 
@@ -19,6 +19,9 @@ interface HotkeyContextType {
   sosNumber: string | null;
   setSosContact: (number: string) => Promise<void>;
   removeSosContact: () => Promise<void>;
+  sosKeyword: string | null;
+  setSosKeyword: (keyword: string) => Promise<void>;
+  removeSosKeyword: () => Promise<void>;
 }
 
 const HotkeyContext = createContext<HotkeyContextType | null>(null);
@@ -72,11 +75,13 @@ export function HotkeyProvider({ children }: { children: React.ReactNode }) {
   const [hotkeys, setHotkeys] = useState<HotkeyMapping[]>([]);
   const [loading, setLoading] = useState(true);
   const [sosNumber, setSosNumber] = useState<string | null>(null);
+  const [sosKeyword, setSosKeywordState] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([getHotkeys(), getSosNumber()]).then(([data, sos]) => {
+    Promise.all([getHotkeys(), getSosNumber(), getSosKeyword()]).then(([data, sos, kw]) => {
       setHotkeys(data);
       setSosNumber(sos);
+      setSosKeywordState(kw);
       setLoading(false);
     });
   }, []);
@@ -125,6 +130,7 @@ export function HotkeyProvider({ children }: { children: React.ReactNode }) {
     // but we still need to reset in-memory state and remove from Supabase.
     setHotkeys([]);
     setSosNumber(null);
+    setSosKeywordState(null);
     if (deviceId) {
       try {
         await supabase
@@ -146,8 +152,19 @@ export function HotkeyProvider({ children }: { children: React.ReactNode }) {
     setSosNumber(null);
   }, []);
 
+  const setSosKeyword = useCallback(async (keyword: string) => {
+    const cleaned = keyword.trim();
+    await saveSosKeyword(cleaned);
+    setSosKeywordState(cleaned);
+  }, []);
+
+  const removeSosKeyword = useCallback(async () => {
+    await deleteSosKeyword();
+    setSosKeywordState(null);
+  }, []);
+
   return (
-    <HotkeyContext.Provider value={{ hotkeys, getHotkeyForKey, setHotkey, removeHotkey, clearAll, loading, sosNumber, setSosContact, removeSosContact }}>
+    <HotkeyContext.Provider value={{ hotkeys, getHotkeyForKey, setHotkey, removeHotkey, clearAll, loading, sosNumber, setSosContact, removeSosContact, sosKeyword, setSosKeyword, removeSosKeyword }}>
       {children}
     </HotkeyContext.Provider>
   );

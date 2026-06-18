@@ -5,13 +5,15 @@ import {
   TouchableOpacity,
   StyleSheet,
   Platform,
-  Vibration,
   Linking,
+  Animated,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFocusEffect } from "expo-router";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { useHotkeys } from "@/context/HotkeyContext";
+import { useVoiceListener } from "@/hooks/useVoiceListener";
 
 interface Props {
   onSecretTriggered: () => void;
@@ -59,13 +61,62 @@ const BUTTONS: CalcBtn[][] = [
 
 export default function Calculator({ onSecretTriggered }: Props) {
   const insets = useSafeAreaInsets();
-  const { getHotkeyForKey, sosNumber } = useHotkeys();
+  const { getHotkeyForKey, sosNumber, sosKeyword } = useHotkeys();
   const [display, setDisplay] = useState("0");
   const [prevValue, setPrevValue] = useState<number | null>(null);
   const [operator, setOperator] = useState<string | null>(null);
   const [waitingForOperand, setWaitingForOperand] = useState(false);
   const [secretBuffer, setSecretBuffer] = useState("");
   const lastPercentRef = useRef<number>(0);
+  const [isFocused, setIsFocused] = useState(false);
+
+  // Pulsing animation for mic indicator
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  React.useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 0.3, duration: 900, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 900, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulseAnim]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => setIsFocused(false);
+    }, [])
+  );
+
+  const sendSosMessage = useCallback(async (number: string) => {
+    if (Platform.OS !== "web") {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+    }
+    let locationText = "";
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status === "granted") {
+        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        const { latitude, longitude } = loc.coords;
+        locationText = ` My location: https://maps.google.com/?q=${latitude},${longitude}`;
+      }
+    } catch {}
+    const body = encodeURIComponent(`I need help!${locationText}`);
+    const smsUrl = Platform.OS === "ios"
+      ? `sms:${number}&body=${body}`
+      : `sms:${number}?body=${body}`;
+    Linking.openURL(smsUrl).catch(() => {});
+  }, []);
+
+  const { isListening } = useVoiceListener({
+    keyword: sosKeyword,
+    onTriggered: useCallback(() => {
+      if (sosNumber) void sendSosMessage(sosNumber);
+    }, [sosNumber, sendSosMessage]),
+    enabled: isFocused && !!sosNumber && !!sosKeyword,
+  });
 
   const checkSecret = useCallback(
     (newBuffer: string) => {
@@ -85,30 +136,6 @@ export default function Calculator({ onSecretTriggered }: Props) {
     }
   };
 
-  const sendSosMessage = useCallback(async (number: string) => {
-    if (Platform.OS !== "web") {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-    }
-
-    let locationText = "";
-    try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status === "granted") {
-        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        const { latitude, longitude } = loc.coords;
-        locationText = ` My location: https://maps.google.com/?q=${latitude},${longitude}`;
-      }
-    } catch {
-      // location unavailable — send without it
-    }
-
-    const body = encodeURIComponent(`I need help!${locationText}`);
-    const smsUrl = Platform.OS === "ios"
-      ? `sms:${number}&body=${body}`
-      : `sms:${number}?body=${body}`;
-    Linking.openURL(smsUrl).catch(() => {});
-  }, []);
-
   const handlePress = useCallback(
     (btn: CalcBtn) => {
       haptic();
@@ -118,7 +145,6 @@ export default function Calculator({ onSecretTriggered }: Props) {
         const nb = secretBuffer + digit;
         setSecretBuffer(nb);
         checkSecret(nb);
-
         if (waitingForOperand) {
           setDisplay(digit === "." ? "0." : digit);
           setWaitingForOperand(false);
@@ -145,7 +171,6 @@ export default function Calculator({ onSecretTriggered }: Props) {
           const isSingleDigit = /^[0-9]$/.test(raw);
           const hotkey = isSingleDigit ? getHotkeyForKey(raw) : undefined;
           const target = hotkey ? hotkey.phoneNumber : raw.replace(/[^0-9+]/g, "");
-
           if (target.length > 0 && target !== "0") {
             if (Platform.OS !== "web") {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -158,15 +183,9 @@ export default function Calculator({ onSecretTriggered }: Props) {
           }
         } else if (btn.label === "%") {
           const now = Date.now();
-          const timeSinceLast = now - lastPercentRef.current;
-
-          if (timeSinceLast < 800) {
-            // Double-tap % — send SOS if configured
+          if (now - lastPercentRef.current < 800) {
             lastPercentRef.current = 0;
-            if (sosNumber) {
-              void sendSosMessage(sosNumber);
-            }
-            // Don't modify display on SOS trigger
+            if (sosNumber) void sendSosMessage(sosNumber);
           } else {
             lastPercentRef.current = now;
             setDisplay((prev) => String(parseFloat(prev) / 100));
@@ -197,7 +216,6 @@ export default function Calculator({ onSecretTriggered }: Props) {
         const triggered = checkSecret(nb);
         if (!triggered) setSecretBuffer(nb);
         lastPercentRef.current = 0;
-
         const current = parseFloat(display);
         if (prevValue !== null && operator) {
           const result = calculate(prevValue, current, operator);
@@ -242,6 +260,14 @@ export default function Calculator({ onSecretTriggered }: Props) {
         },
       ]}
     >
+      {/* Subtle mic indicator — only visible when voice listener is active */}
+      {isListening && (
+        <Animated.View
+          style={[styles.micDot, { opacity: pulseAnim }]}
+          pointerEvents="none"
+        />
+      )}
+
       <View style={styles.display}>
         <Text style={[styles.displayText, { fontSize }]} numberOfLines={1} adjustsFontSizeToFit>
           {formatDisplay(display)}
@@ -291,6 +317,15 @@ const styles = StyleSheet.create({
     backgroundColor: "#1C1C1E",
     justifyContent: "flex-end",
     paddingHorizontal: 16,
+  },
+  micDot: {
+    position: "absolute",
+    top: 16,
+    left: 16,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: "#FF453A",
   },
   display: {
     paddingHorizontal: 8,
